@@ -42,7 +42,15 @@ class TimerProvider extends ChangeNotifier {
 
   // --- FUNGSI KENDALI DARI UI ---
 
-  // Mengubah input alarm (Dipanggil dari form UI nanti)
+  // FUNGSI BARU: Untuk menyimpan data dari SetupScreen sekaligus
+  void setSetupData({required List<int> sequence, required int maxLoops}) {
+    this.sequence = sequence;
+    this.maxLoops = maxLoops;
+    // Cukup panggil notifyListeners() sekali setelah kedua data di-update
+    notifyListeners();
+  }
+
+  // Mengubah input alarm (Fungsi lama, bisa dihapus atau dipertahankan jika butuh update parsial)
   void updateSequence(List<int> newSequence) {
     sequence = newSequence;
     notifyListeners();

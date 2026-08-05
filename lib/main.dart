@@ -3,33 +3,32 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-// Sesuaikan path import dengan struktur folder Anda
+// Import design system
+import 'commons/colors.dart';
+import 'commons/fonts.dart';
+
+// Sesuaikan path import
 import 'services/timer_service.dart';
 import 'providers/timer_provider.dart';
-import 'ui/main_app/screens/home_screen.dart';
+import 'ui/main_app/screens/setup_screen.dart';
 
-// Dummy entry point untuk menenangkan flutter_overlay_window
-// Nanti akan kita isi dengan UI sungguhan saat mengerjakan Bagian 4 (Overlay)
 @pragma("vm:entry-point")
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
 }
 
 void main() async {
-  // Wajib dipanggil pertama kali sebelum inisialisasi native lainnya
   WidgetsFlutterBinding.ensureInitialized();
 
-  // 1. TODONG IZIN NOTIFIKASI
-  // Sangat krusial untuk Android 13+ agar sistem tidak membunuh Foreground Service
+  // TODONG IZIN NOTIFIKASI (Krusial untuk Android 13+)
   if (await Permission.notification.isDenied) {
     await Permission.notification.request();
   }
 
-  // 2. NYALAKAN MESIN FOREGROUND SERVICE
+  // NYALAKAN MESIN FOREGROUND SERVICE
   await TimerEngineService.initializeService();
 
   runApp(
-    // 3. BUNGKUS APLIKASI DENGAN PROVIDER
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => TimerProvider()),
@@ -44,7 +43,6 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 4. INISIALISASI SCREEN UTIL (Standard Android 360x800)
     return ScreenUtilInit(
       designSize: const Size(360, 800),
       minTextAdapt: true,
@@ -54,13 +52,19 @@ class MyApp extends StatelessWidget {
           title: 'Interval Timer MVP',
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
+            scaffoldBackgroundColor: bgPrimary, // Terintegrasi dengan colors.dart
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF2196F3),
+              seedColor: primaryColor, // Terintegrasi dengan colors.dart
               brightness: Brightness.dark,
             ),
             useMaterial3: true,
+            appBarTheme: const AppBarTheme(
+              backgroundColor: bgSecondary,
+              elevation: 0,
+            ),
           ),
-          home: const HomeScreen(), // Mengarah ke UI Utama
+          // Halaman pertama yang dibuka adalah Setup, bukan Home
+          home: const SetupScreen(),
         );
       },
     );
