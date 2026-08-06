@@ -6,23 +6,34 @@ import 'package:audioplayers/audioplayers.dart' as ap;
 import 'package:audio_session/audio_session.dart' as session;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-
 class TimerEngineService {
   static Future<void> initializeService() async {
     final service = FlutterBackgroundService();
 
-    // BARU: daftarkan channel dulu SEBELUM configure()
     const androidChannel = AndroidNotificationChannel(
-      'timer_channel', // harus sama persis dgn notificationChannelId di bawah
+      'timer_channel',
       'Interval Timer Service',
       description: 'Status timer saat berjalan di background',
-      importance: Importance.low, // wajib low/higher, jangan none
+      importance: Importance.low,
+    );
+
+    // Bikin channel baru (v2) supaya sistem Android mereset izin pop-up nya jadi paling tinggi
+    const completionChannel = AndroidNotificationChannel(
+      'timer_completion_channel_v2',
+      'Timer Selesai',
+      description: 'Notifikasi saat seluruh sesi latihan tuntas',
+      importance: Importance.max,
     );
 
     final flnPlugin = FlutterLocalNotificationsPlugin();
+
     await flnPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(androidChannel);
+
+    await flnPlugin
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(completionChannel);
 
     await service.configure(
       androidConfiguration: AndroidConfiguration(
@@ -42,25 +53,16 @@ class TimerEngineService {
   }
 }
 
-// WAJIB menggunakan pragma agar fungsi ini tidak terhapus saat kompilasi
-// dan bisa dijalankan di Isolate terpisah (Headless)
 @pragma('vm:entry-point')
 void onStart(ServiceInstance service) async {
   DartPluginRegistrant.ensureInitialized();
 
-  // ==========================================
-  // 1. SETUP AUDIO ENGINE (ANTI-DUCKING/PAUSE)
-  // ==========================================
-
-  // Gunakan alias 'session' untuk pemanggilan AudioSession
   final audioSession = await session.AudioSession.instance;
 
-  // HAPUS keyword 'const' di sini karena ada operasi bitwise '|' di bawahnya
   await audioSession.configure(session.AudioSessionConfiguration(
     avAudioSessionCategory: session.AVAudioSessionCategory.playback,
     avAudioSessionCategoryOptions: session.AVAudioSessionCategoryOptions.mixWithOthers |
     session.AVAudioSessionCategoryOptions.duckOthers,
-    // const boleh dipakai di level properti ini karena murni statis
     androidAudioAttributes: const session.AndroidAudioAttributes(
       contentType: session.AndroidAudioContentType.sonification,
       usage: session.AndroidAudioUsage.notificationEvent,
@@ -69,7 +71,6 @@ void onStart(ServiceInstance service) async {
     androidWillPauseWhenDucked: false,
   ));
 
-  // Gunakan alias 'ap' untuk pemanggilan AudioPlayers
   final ap.AudioPlayer audioPlayer = ap.AudioPlayer();
   await audioPlayer.setAudioContext(ap.AudioContext(
     android: const ap.AudioContextAndroid(
@@ -78,18 +79,16 @@ void onStart(ServiceInstance service) async {
     ),
   ));
 
-  // ==========================================
-  // 2. STATE TIMER & LOGIKA WAKTU (MULTI-TIMER & LOOPING)
-  // ==========================================
+  await audioPlayer.setSource(ap.AssetSource('sounds/beep.mp3'));
+
   Timer? periodicTimer;
   DateTime? startTime;
 
-  // State khusus sesuai spesifikasi Anda:
-  List<int> timerSequence = []; // Menyimpan list timer (misal: [60, 15, 30])
-  int maxLoops = 0;             // 0 = Infinite loop, >0 = Berhenti setelah X loop
+  List<int> timerSequence = [];
+  int maxLoops = 0;
 
-  int currentLoop = 0;          // Melacak putaran saat ini
-  int currentTimerIndex = 0;    // Melacak urutan alarm yang sedang jalan
+  int currentLoop = 0;
+  int currentTimerIndex = 0;
   int currentTargetDuration = 0;
   bool isRunning = false;
 
@@ -105,12 +104,10 @@ void onStart(ServiceInstance service) async {
   });
 
   service.on('startTimer').listen((event) {
-    // Menangkap payload List dari UI (default ke 1 menit jika kosong)
     List<dynamic> rawSequence = event?['sequence'] ?? [60];
     timerSequence = rawSequence.map((e) => int.parse(e.toString())).toList();
     maxLoops = event?['maxLoops'] ?? 0;
 
-    // Reset state untuk sesi baru
     currentLoop = 0;
     currentTimerIndex = 0;
     currentTargetDuration = timerSequence[currentTimerIndex];
@@ -119,20 +116,31 @@ void onStart(ServiceInstance service) async {
 
     periodicTimer?.cancel();
 
-    periodicTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+    service.invoke('tick', {
+      'remaining': currentTargetDuration,
+      'currentLoop': currentLoop + 1,
+      'currentTimerIndex': currentTimerIndex,
+      'maxLoops': maxLoops,
+      'totalTimers': timerSequence.length
+    });
+
+    updateNotification(
+        "Loop ${currentLoop + 1}",
+        "Timer ${currentTimerIndex + 1}: $currentTargetDuration detik"
+    );
+
+    periodicTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) async {
       if (!isRunning) return;
 
       final now = DateTime.now();
       final elapsed = now.difference(startTime!).inSeconds;
       final remaining = currentTargetDuration - elapsed;
 
-      // Update teks notifikasi agar user tahu posisi loop-nya
       updateNotification(
           "Loop ${currentLoop + 1}",
           "Timer ${currentTimerIndex + 1}: $remaining detik"
       );
 
-      // Broadcast ke UI Utama & Overlay dengan data yang lengkap
       service.invoke('tick', {
         'remaining': remaining,
         'currentLoop': currentLoop + 1,
@@ -141,32 +149,49 @@ void onStart(ServiceInstance service) async {
         'totalTimers': timerSequence.length
       });
 
-      // Transisi saat satu alarm habis
       if (remaining <= 0) {
-        // 1. Bunyikan Beep numpang lewat (Anti-Ducking)
         audioPlayer.play(ap.AssetSource('sounds/beep.mp3'));
 
-        // 2. Pindah ke timer berikutnya dalam daftar
         currentTimerIndex++;
 
-        // 3. Jika semua alarm dalam 1 putaran sudah selesai
         if (currentTimerIndex >= timerSequence.length) {
-          currentLoop++; // Tambah hitungan putaran/loop
-          currentTimerIndex = 0; // Reset ke alarm pertama
+          currentLoop++;
+          currentTimerIndex = 0;
 
-          // Cek apakah user menset batas loop (dan apakah sudah tercapai)
           if (maxLoops > 0 && currentLoop >= maxLoops) {
             timer.cancel();
             isRunning = false;
+
+            // 1. Tembak UI biar Pop-up Windows di tengah aplikasi muncul
             service.invoke('timerFinished');
-            updateNotification("Selesai", "Latihan tuntas!");
-            return; // Eksekusi berhenti total di sini
+
+            // 2. Tembak Alarm Android biar maksa nabrak YouTube
+            final fln = FlutterLocalNotificationsPlugin();
+            await fln.show(
+              id: 889,
+              title: 'Selesai! 🎉',
+              body: 'Mantap jiwa buk, dah selesai olahraganya.\nGaskan bukk, semoga sehat selalu! 🔥',
+              notificationDetails: const NotificationDetails(
+                android: AndroidNotificationDetails(
+                  'timer_completion_channel_v2',
+                  'Timer Selesai',
+                  importance: Importance.max,
+                  priority: Priority.high,
+                  fullScreenIntent: true, // INI MAGIC-NYA: Bertindak seperti Alarm Telepon masuk!
+                  icon: '@mipmap/ic_launcher',
+                ),
+              ),
+            );
+
+            // Tunggu bunyi selesai, baru matikan mesin background
+            await audioPlayer.onPlayerComplete.first;
+            service.stopSelf();
+            return;
           }
         }
 
-        // 4. Lanjut ke alarm berikutnya tanpa jeda sama sekali
         currentTargetDuration = timerSequence[currentTimerIndex];
-        startTime = DateTime.now(); // Reset titik awal waktu
+        startTime = DateTime.now();
       }
     });
   });

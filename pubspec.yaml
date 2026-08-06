@@ -47,6 +47,7 @@ dependencies:
   flutter_screenutil: ^5.9.0
   permission_handler: ^11.3.1
   flutter_local_notifications: ^22.2.0
+  shared_preferences: ^2.5.5
 
 dev_dependencies:
   flutter_test:
@@ -68,8 +69,8 @@ flutter:
 
   #----- Local Assets -----#
   assets:
-    - assets/images/
-    - assets/icons/
+#    - assets/images/
+#    - assets/icons/
     - assets/sounds/
 
   fonts:
