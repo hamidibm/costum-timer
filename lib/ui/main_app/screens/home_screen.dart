@@ -25,7 +25,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _finishedSubscription = FlutterBackgroundService().on('timerFinished').listen((event) {
       context.read<TimerProvider>().isRunning = false;
       context.read<TimerProvider>().remainingSeconds = 0;
-      _showFinishedDialog();
     });
   }
 
@@ -33,14 +32,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _finishedSubscription?.cancel();
     super.dispose();
-  }
-
-  void _showFinishedDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => const _FinishedDialogContent(),
-    );
   }
 
   void _showWarning(BuildContext context) {
@@ -156,114 +147,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-    );
-  }
-}
-
-// ==========================================
-// WIDGET KHUSUS: POP-UP SELESAI (KEMBALI NORMAL SEPERTI REQUEST AWAL)
-// ==========================================
-class _FinishedDialogContent extends StatefulWidget {
-  const _FinishedDialogContent();
-
-  @override
-  State<_FinishedDialogContent> createState() => _FinishedDialogContentState();
-}
-
-class _FinishedDialogContentState extends State<_FinishedDialogContent> {
-  int _countdown = 10;
-  late Timer _autoCloseTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    // Menghitung mundur langsung 10 detik tanpa peduli layar tidur atau bangun
-    _autoCloseTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_countdown > 1) {
-        setState(() => _countdown--);
-      } else {
-        _autoCloseTimer.cancel();
-        SystemNavigator.pop(); // Auto Kill Aplikasi ke Tab Android
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _autoCloseTimer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: bgSecondary,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
-      title: Text('Selesai! 🎉', textAlign: TextAlign.center, style: boldFont(22).copyWith(color: primaryColor)),
-      content: Text(
-        'Mantap jiwa buk, dah selesai olahraganya.\n\nGaskan bukk...\nSemoga sehat selalu! 🔥',
-        textAlign: TextAlign.center,
-        style: regularFont(16).copyWith(color: textPrimary),
-      ),
-      actionsAlignment: MainAxisAlignment.center,
-      actionsPadding: EdgeInsets.only(bottom: 20.h, left: 16.w, right: 16.w),
-      actions: [
-        Row(
-          children: [
-            // TOMBOL 1: Ulangi (Balik Reset)
-            Expanded(
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryColor,
-                  padding: EdgeInsets.symmetric(vertical: 12.h),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
-                ),
-                onPressed: () {
-                  _autoCloseTimer.cancel();
-                  Navigator.pop(context); // Tutup pop up
-                  context.read<TimerProvider>().startTimer(); // Gaskan lagi
-                },
-                child: FittedBox(child: Text('Ulangi', style: boldFont(14).copyWith(color: textPrimary))),
-              ),
-            ),
-            SizedBox(width: 8.w),
-
-            // TOMBOL 2: Home
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: colorInactive),
-                  padding: EdgeInsets.symmetric(vertical: 12.h),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
-                ),
-                onPressed: () {
-                  _autoCloseTimer.cancel();
-                  Navigator.pop(context);
-                  Navigator.pop(context);
-                },
-                child: FittedBox(child: Text('Home', style: boldFont(14).copyWith(color: textSecondary))),
-              ),
-            ),
-            SizedBox(width: 8.w),
-
-            // TOMBOL 3: Tutup Aplikasi (Dengan Border Merah)
-            Expanded(
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: accentColor),
-                  padding: EdgeInsets.symmetric(vertical: 12.h),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.r)),
-                ),
-                onPressed: () {
-                  _autoCloseTimer.cancel();
-                  SystemNavigator.pop(); // Kill Apps langsung
-                },
-                child: FittedBox(child: Text('Tutup ($_countdown)', style: boldFont(14).copyWith(color: accentColor))),
-              ),
-            ),
-          ],
-        )
-      ],
     );
   }
 }

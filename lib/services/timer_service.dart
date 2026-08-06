@@ -10,6 +10,7 @@ class TimerEngineService {
   static Future<void> initializeService() async {
     final service = FlutterBackgroundService();
 
+    // Hanya channel bawaan untuk menjaga mesin tetap hidup di latar belakang
     const androidChannel = AndroidNotificationChannel(
       'timer_channel',
       'Interval Timer Service',
@@ -17,23 +18,11 @@ class TimerEngineService {
       importance: Importance.low,
     );
 
-    // Bikin channel baru (v2) supaya sistem Android mereset izin pop-up nya jadi paling tinggi
-    const completionChannel = AndroidNotificationChannel(
-      'timer_completion_channel_v2',
-      'Timer Selesai',
-      description: 'Notifikasi saat seluruh sesi latihan tuntas',
-      importance: Importance.max,
-    );
-
     final flnPlugin = FlutterLocalNotificationsPlugin();
 
     await flnPlugin
         .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
         ?.createNotificationChannel(androidChannel);
-
-    await flnPlugin
-        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(completionChannel);
 
     await service.configure(
       androidConfiguration: AndroidConfiguration(
@@ -162,28 +151,10 @@ void onStart(ServiceInstance service) async {
             timer.cancel();
             isRunning = false;
 
-            // 1. Tembak UI biar Pop-up Windows di tengah aplikasi muncul
+            // Lemparkan sinyal ke layar UI untuk memunculkan Pop-Up Windows (Dalam Aplikasi)
             service.invoke('timerFinished');
 
-            // 2. Tembak Alarm Android biar maksa nabrak YouTube
-            final fln = FlutterLocalNotificationsPlugin();
-            await fln.show(
-              id: 889,
-              title: 'Selesai! 🎉',
-              body: 'Mantap jiwa buk, dah selesai olahraganya.\nGaskan bukk, semoga sehat selalu! 🔥',
-              notificationDetails: const NotificationDetails(
-                android: AndroidNotificationDetails(
-                  'timer_completion_channel_v2',
-                  'Timer Selesai',
-                  importance: Importance.max,
-                  priority: Priority.high,
-                  fullScreenIntent: true, // INI MAGIC-NYA: Bertindak seperti Alarm Telepon masuk!
-                  icon: '@mipmap/ic_launcher',
-                ),
-              ),
-            );
-
-            // Tunggu bunyi selesai, baru matikan mesin background
+            // Tunggu bunyi selesai, baru matikan mesin background tanpa notifikasi apapun
             await audioPlayer.onPlayerComplete.first;
             service.stopSelf();
             return;
