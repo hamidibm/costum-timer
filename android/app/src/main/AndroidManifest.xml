@@ -18,9 +18,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="costum_timer"
+        android:label="Timer Sehat"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/adaptive">
         <!-- Daftarkan Background Service -->
         <!-- TAMBAHKAN BLOK SERVICE INI UNTUK ANDROID 14 -->
         <service

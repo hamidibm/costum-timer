@@ -1,18 +1,45 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_background_service/flutter_background_service.dart';
 
-import '../../../../commons/colors.dart';
-import '../../../../commons/fonts.dart';
-import '../../../../providers/timer_provider.dart';
+import '../../commons/colors.dart';
+import '../../commons/fonts.dart';
+import '../../providers/timer_provider.dart';
 import 'home_screen.dart';
 
 // ==========================================
 // HALAMAN 1: DAFTAR PRESET TERSIMPAN
 // ==========================================
-class SetupScreen extends StatelessWidget {
+class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
+
+  @override
+  State<SetupScreen> createState() => _SetupScreenState();
+}
+
+class _SetupScreenState extends State<SetupScreen> {
+  StreamSubscription? _finishedSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    // PENYELAMAT BUG: Mendengarkan sinyal selesai dari background walau HomeScreen tertutup
+    _finishedSubscription = FlutterBackgroundService().on('timerFinished').listen((event) {
+      if (mounted) {
+        context.read<TimerProvider>().isRunning = false;
+        context.read<TimerProvider>().remainingSeconds = 0;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _finishedSubscription?.cancel();
+    super.dispose();
+  }
 
   String _formatDuration(int totalSeconds) {
     int h = totalSeconds ~/ 3600;
@@ -20,6 +47,48 @@ class SetupScreen extends StatelessWidget {
     int s = totalSeconds % 60;
     if (h > 0) return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  // WIDGET KHUSUS: Mini Player
+  Widget _buildMiniPlayer(BuildContext context, TimerProvider timerState) {
+    return GestureDetector(
+      onTap: () {
+        // Bawa user kembali ke layar timer saat diklik
+        Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
+      },
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+        decoration: const BoxDecoration(
+            color: primaryColor,
+            boxShadow: [
+              BoxShadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, -2))
+            ]
+        ),
+        child: SafeArea(
+          bottom: true,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.timer, color: Colors.white),
+                  SizedBox(width: 12.w),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Sesi Aktif Berjalan', style: semiBoldFont(14).copyWith(color: Colors.white)),
+                      Text('Timer Ke-${timerState.currentTimerIndex + 1} - Sisa ${timerState.remainingSeconds}s', style: regularFont(12).copyWith(color: Colors.white70)),
+                    ],
+                  ),
+                ],
+              ),
+              const Icon(Icons.chevron_right, color: Colors.white),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -30,12 +99,14 @@ class SetupScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: bgPrimary,
       appBar: AppBar(title: Text('Daftar Timer', style: semiBoldFont(20)), centerTitle: true),
-      // BUNGKUS DENGAN SAFE AREA
+      // MUNCULKAN MINI PLAYER JIKA TIMER SEDANG JALAN
+      bottomNavigationBar: provider.isRunning ? _buildMiniPlayer(context, provider) : null,
+
       body: SafeArea(
         child: presets.isEmpty
             ? Center(child: Text('Belum ada timer tersimpan.\nTekan + untuk membuat.', textAlign: TextAlign.center, style: regularFont(16).copyWith(color: textSecondary)))
             : ReorderableListView.builder(
-          padding: EdgeInsets.only(left: 20.w, right: 20.w, top: 20.h, bottom: 120.h), // BOTTOM 120.h ANTISIPASI TOMBOL FAB + NAVIGASI
+          padding: EdgeInsets.only(left: 20.w, right: 20.w, top: 20.h, bottom: 120.h),
           itemCount: presets.length,
           onReorder: (oldIndex, newIndex) {
             context.read<TimerProvider>().reorderPresets(oldIndex, newIndex);
@@ -46,14 +117,13 @@ class SetupScreen extends StatelessWidget {
             final int loops = preset['maxLoops'];
 
             return Container(
-              key: ValueKey('preset_$index'), // Key wajib untuk Reorderable
+              key: ValueKey('preset_$index'),
               margin: EdgeInsets.only(bottom: 16.h),
               decoration: BoxDecoration(
                 color: bgSecondary,
                 borderRadius: BorderRadius.circular(16.r),
                 border: Border.all(color: bgSubtle, width: 1),
               ),
-              // KESELURUHAN KOTAK BISA DI-TAP UNTUK EDIT
               child: InkWell(
                 borderRadius: BorderRadius.circular(16.r),
                 onTap: () {
@@ -68,12 +138,11 @@ class SetupScreen extends StatelessWidget {
                   padding: EdgeInsets.fromLTRB(10.w, 16.w, 10.w, 16.w),
                   child: Row(
                     children: [
-                      // IKON DRAG DI KIRI (Indikator bisa ditarik atas/bawah)
                       ReorderableDragStartListener(
                         index: index,
                         child: Icon(Icons.drag_handle, color: textSecondary, size: 28.sp),
                       ),
-                      SizedBox(width: 10.w), // Jarak spasi ke teks
+                      SizedBox(width: 10.w),
 
                       Expanded(
                         child: Column(
@@ -135,7 +204,16 @@ class SetupScreen extends StatelessWidget {
                           IconButton(
                             icon: Icon(Icons.play_circle_fill, color: primaryColor, size: 42.sp),
                             onPressed: () {
-                              context.read<TimerProvider>().setSetupData(sequence: seq, maxLoops: loops);
+                              final tp = context.read<TimerProvider>();
+
+                              // KILL & REPLACE LOGIC
+                              if (tp.isRunning) {
+                                tp.stopTimer(); // Matikan yang lama
+                              }
+
+                              tp.setSetupData(sequence: seq, maxLoops: loops);
+                              tp.startTimer(); // Langsung gaskan yang baru
+
                               Navigator.push(context, MaterialPageRoute(builder: (context) => const HomeScreen()));
                             },
                           ),
@@ -261,7 +339,6 @@ class _PresetFormScreenState extends State<PresetFormScreen> {
   Widget build(BuildContext context) {
     bool isEditing = widget.editIndex != null;
 
-    // PELINDUNG TOMBOL BACK (WARNING UNSAVED CHANGES)
     return PopScope(
       canPop: false,
       onPopInvoked: (didPop) async {
@@ -537,17 +614,17 @@ class _TimePickerBottomSheetState extends State<_TimePickerBottomSheet> {
         controller: controller,
         itemExtent: 50.h,
         physics: const FixedExtentScrollPhysics(),
-        diameterRatio: 2.0, // Dikecilkan sedikit agar efek roda 3D-nya lebih terasa
-        useMagnifier: true, // <-- TAMBAHAN: Mengaktifkan kaca pembesar
-        magnification: 1.2, // <-- TAMBAHAN: Angka di tengah akan sedikit lebih besar (zoom 1.2x)
-        overAndUnderCenterOpacity: 0.3, // <-- TAMBAHAN UTAMA: Memudarkan angka atas dan bawah menjadi 30%
+        diameterRatio: 2.0,
+        useMagnifier: true,
+        magnification: 1.2,
+        overAndUnderCenterOpacity: 0.3,
         onSelectedItemChanged: onChanged,
         childDelegate: ListWheelChildLoopingListDelegate(
           children: List.generate(itemCount, (index) {
             return Center(
               child: Text(
                 index.toString().padLeft(2, '0'),
-                style: boldFont(32).copyWith(color: textPrimary), // Pastikan warna dasar solid
+                style: boldFont(32).copyWith(color: textPrimary),
               ),
             );
           }),

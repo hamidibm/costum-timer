@@ -28,6 +28,7 @@ class TimerEngineService {
       androidConfiguration: AndroidConfiguration(
         onStart: onStart,
         autoStart: false,
+        autoStartOnBoot: false,
         isForegroundMode: true,
         notificationChannelId: 'timer_channel',
         initialNotificationTitle: 'Interval Timer',

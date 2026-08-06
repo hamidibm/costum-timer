@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // <-- TAMBAHAN: Untuk mengunci rotasi layar
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:provider/provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 // Import design system
 import 'commons/colors.dart';
-import 'commons/fonts.dart';
 
 // Sesuaikan path import
 import 'services/timer_service.dart';
 import 'providers/timer_provider.dart';
-import 'ui/main_app/screens/setup_screen.dart';
+import 'ui/setup_screen.dart';
 
 @pragma("vm:entry-point")
 void overlayMain() {
@@ -19,6 +19,11 @@ void overlayMain() {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // <-- TAMBAHAN: Kunci layar agar selalu Portrait (Tegak)
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
 
   // TODONG IZIN NOTIFIKASI (Krusial untuk Android 13+)
   if (await Permission.notification.isDenied) {
@@ -49,7 +54,7 @@ class MyApp extends StatelessWidget {
       splitScreenMode: true,
       builder: (context, child) {
         return MaterialApp(
-          title: 'Interval Timer MVP',
+          title: 'Timer Sehat', // <-- UPDATE: Nama aplikasi di-task manager
           debugShowCheckedModeBanner: false,
           theme: ThemeData(
             scaffoldBackgroundColor: bgPrimary, // Terintegrasi dengan colors.dart
